@@ -531,6 +531,19 @@ func IsScalar(v Value) bool {
 	return false
 }
 
+// StorageKey returns the path element a store read addresses v by: a string
+// itself, a number the string of the same text. Booleans, null and composites
+// address nothing.
+func StorageKey(v Value) (string, bool) {
+	switch k := v.(type) {
+	case String:
+		return string(k), true
+	case Number:
+		return k.String(), true
+	}
+	return "", false
+}
+
 // Not is both a Term and a Node
 type Not struct {
 	Body         Body      `json:"body"`
