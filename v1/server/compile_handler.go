@@ -501,7 +501,7 @@ func (s *Server) compileFiltersSchema(comp *ast.Compiler, path string, query ast
 		return nil
 	}
 	for _, doc := range unknowns {
-		key := path + "\x00" + doc.String()
+		key := schemaKey{path: path, doc: doc.String()}
 		schema, ok := s.compileSchemasCache.Get(key)
 		if !ok {
 			schema = compile.ExtractSchemaFromAnnotations(comp, queryRef, doc)

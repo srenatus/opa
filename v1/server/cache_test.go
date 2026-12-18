@@ -6,7 +6,7 @@ import (
 )
 
 func TestCacheBase(t *testing.T) {
-	c := newCache(5)
+	c := newCache[string](5)
 	foo := struct{}{}
 	c.Insert("foo", foo)
 	ensureCacheKey(t, c, "foo", foo)
@@ -14,7 +14,7 @@ func TestCacheBase(t *testing.T) {
 
 func TestCacheLimit(t *testing.T) {
 	max := 10
-	c := newCache(max)
+	c := newCache[string](max)
 
 	// Fill the cache with values
 	var i int
@@ -63,7 +63,7 @@ func TestCacheLimit(t *testing.T) {
 	}
 }
 
-func ensureCacheKey(t *testing.T, c *cache, k string, v any) {
+func ensureCacheKey(t *testing.T, c *cache[string], k string, v any) {
 	t.Helper()
 	actual, ok := c.Get(k)
 	if !ok || v != actual {
@@ -71,7 +71,7 @@ func ensureCacheKey(t *testing.T, c *cache, k string, v any) {
 	}
 }
 
-func ensureCacheSize(t *testing.T, c *cache, size int) {
+func ensureCacheSize(t *testing.T, c *cache[string], size int) {
 	if len(c.data) != size && len(c.keylist) != size {
 		t.Fatalf("Unexpected cache size len(data)=%d len(keylist)=%d, expected %d", size, len(c.data), len(c.keylist))
 	}

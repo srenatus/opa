@@ -2,30 +2,51 @@ package server
 
 import "sync"
 
-type cache struct {
-	data    map[string]any
-	keylist []string
+type pqHandler uint8
+
+const (
+	pqV0Data pqHandler = iota
+	pqV1DataGet
+	pqV1DataPost
+)
+
+// pqKey identifies a prepared eval query in the server's cache.
+type pqKey struct {
+	handler pqHandler
+	strict  bool
+	path    string
+}
+
+// schemaKey identifies an extracted schema in the compile handler's cache.
+type schemaKey struct {
+	path string
+	doc  string
+}
+
+type cache[K comparable] struct {
+	data    map[K]any
+	keylist []K
 	idx     int
 	maxSize int
 	mtx     sync.RWMutex
 }
 
-func newCache(maxSize int) *cache {
-	return &cache{
-		data:    map[string]any{},
-		keylist: []string{},
+func newCache[K comparable](maxSize int) *cache[K] {
+	return &cache[K]{
+		data:    map[K]any{},
+		keylist: []K{},
 		maxSize: maxSize,
 	}
 }
 
-func (c *cache) Get(k string) (any, bool) {
+func (c *cache[K]) Get(k K) (any, bool) {
 	c.mtx.RLock()
 	v, ok := c.data[k]
 	c.mtx.RUnlock()
 	return v, ok
 }
 
-func (c *cache) Insert(k string, v any) {
+func (c *cache[K]) Insert(k K, v any) {
 
 	// Short path if its already in the cache
 	_, ok := c.Get(k)

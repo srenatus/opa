@@ -133,7 +133,7 @@ type Server struct {
 	certPoolFileHash            []byte
 	minTLSVersion               uint16
 	mtx                         sync.RWMutex
-	preparedEvalQueries         *cache
+	preparedEvalQueries         *cache[pqKey]
 	store                       storage.Store
 	manager                     *plugins.Manager
 	decisionIDFactory           func() string
@@ -169,7 +169,7 @@ type Server struct {
 
 	compileUnknownsCache     *lru.Cache[string, []ast.Ref]
 	compileMaskingRulesCache *lru.Cache[string, ast.Ref]
-	compileSchemasCache      *lru.Cache[string, any]
+	compileSchemasCache      *lru.Cache[schemaKey, any]
 }
 
 // Metrics defines the interface that the server requires for recording HTTP
@@ -204,7 +204,7 @@ func New() *Server {
 	s := Server{}
 	s.compileUnknownsCache, _ = lru.New[string, []ast.Ref](unknownsCacheSize)
 	s.compileMaskingRulesCache, _ = lru.New[string, ast.Ref](maskingRuleCacheSize)
-	s.compileSchemasCache, _ = lru.New[string, any](schemasCacheSize)
+	s.compileSchemasCache, _ = lru.New[schemaKey, any](schemasCacheSize)
 	return &s
 }
 
@@ -259,7 +259,7 @@ func (s *Server) Init(ctx context.Context) (*Server, error) {
 	}
 	s.storeTriggerHandle = handle
 
-	s.preparedEvalQueries = newCache(pqMaxCacheSize)
+	s.preparedEvalQueries = newCache[pqKey](pqMaxCacheSize)
 	s.defaultDecisionPath = s.generateDefaultDecisionPath()
 	s.manager.RegisterNDCacheTrigger(s.updateNDCache)
 
@@ -1182,7 +1182,7 @@ func (s *Server) reload(_ context.Context, _ storage.Transaction, evt storage.Tr
 	// races--the state must be accessed _after_ a txn has been opened.
 
 	// reset some cached info
-	s.preparedEvalQueries = newCache(pqMaxCacheSize)
+	s.preparedEvalQueries = newCache[pqKey](pqMaxCacheSize)
 	s.defaultDecisionPath = s.generateDefaultDecisionPath()
 	if evt.PolicyChanged() {
 		s.compileUnknownsCache.Purge()
@@ -1239,7 +1239,7 @@ func (s *Server) v0QueryPath(w http.ResponseWriter, r *http.Request, urlPath str
 		ndbCache = builtins.NDBCache{}
 	}
 
-	pqID := "v0QueryPath::" + urlPath
+	pqID := pqKey{handler: pqV0Data, path: urlPath}
 	preparedQuery, ok := s.getCachedPreparedEvalQuery(pqID, m)
 	if !ok {
 		opts := []func(*rego.Rego){
@@ -1326,7 +1326,7 @@ func (s *Server) v0QueryPath(w http.ResponseWriter, r *http.Request, urlPath str
 	writer.JSONOK(w, rs[0].Expressions[0].Value, pretty(r))
 }
 
-func (s *Server) getCachedPreparedEvalQuery(key string, m metrics.Metrics) (*rego.PreparedEvalQuery, bool) {
+func (s *Server) getCachedPreparedEvalQuery(key pqKey, m metrics.Metrics) (*rego.PreparedEvalQuery, bool) {
 	pq, ok := s.preparedEvalQueries.Get(key)
 	counter := m.Counter(metrics.ServerQueryCacheHit) // Creates the counter on m if it doesn't exist, starts at 0
 	if ok {
@@ -1683,11 +1683,7 @@ func (s *Server) v1DataGet(w http.ResponseWriter, r *http.Request) {
 		buf = topdown.NewBufferTracer()
 	}
 
-	pqID := "v1DataGet::"
-	if strictBuiltinErrors {
-		pqID += "strict-builtin-errors::"
-	}
-	pqID += urlPath
+	pqID := pqKey{handler: pqV1DataGet, strict: strictBuiltinErrors, path: urlPath}
 	preparedQuery, ok := s.getCachedPreparedEvalQuery(pqID, m)
 	if !ok {
 		opts := []func(*rego.Rego){
@@ -1935,11 +1931,7 @@ func (s *Server) v1DataPost(w http.ResponseWriter, r *http.Request) {
 	includeInstrumentation := getBoolParam(r.URL, types.ParamInstrumentV1)
 	includeRuleLabels := getBoolParam(r.URL, types.ParamRuleLabelsV1)
 
-	pqID := "v1DataPost::"
-	if strictBuiltinErrors {
-		pqID = "v1DataPost::strict-builtin-errors::"
-	}
-	pqID += urlPath
+	pqID := pqKey{handler: pqV1DataPost, strict: strictBuiltinErrors, path: urlPath}
 	preparedQuery, ok := s.getCachedPreparedEvalQuery(pqID, m)
 	if !ok {
 		opts := []func(*rego.Rego){
